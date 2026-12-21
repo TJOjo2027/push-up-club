@@ -96,7 +96,7 @@ export type ServerMsg =
 export type ClientMsg =
   | { t: 'hello'; clientId: string; name: string; char: Character; token?: string }
   | { t: 'start' }
-  | { t: 'done' }
+  | { t: 'done'; n?: number }
   | { t: 'use'; slot: number; target?: string } // slot -1 = stands item
   | { t: 'buy'; index: number }
   | { t: 'reroll' }

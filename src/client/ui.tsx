@@ -104,7 +104,7 @@ export function ItemTile({ id, kind = 'item', size = 56, onClick, dim, price }: 
   return (
     <button type="button" class={`tile r-${r} ${dim ? 'dim' : ''} ${onClick ? 'clickable' : ''}`} style={{ '--s': `${size}px` }} onClick={onClick} title={name} disabled={!onClick}>
       {art.icon && <img src={iconURL(art.icon)} alt="" class={art.text ? 'with-text' : ''} />}
-      {art.text && <span class={`tile-text ${art.icon ? 'over' : ''}`}>{art.text}</span>}
+      {art.text && <span class={`tile-text ${art.icon ? 'tile-over' : ''}`}>{art.text}</span>}
       {price !== undefined && <span class="tile-price">{price}</span>}
     </button>
   );
@@ -150,13 +150,13 @@ export function SpinReel({ id, kind, rarity, converted, onClose }: { id: string;
     const step = () => { sfx.spinTick(); i++; if (i < 18) t = setTimeout(step, 40 + i * i * 2.6); };
     step();
     const done = setTimeout(() => { setLanded(true); sfx.reveal(rarity); }, 1750);
-    const auto = setTimeout(onClose, 5200);
+    const auto = setTimeout(onClose, 4200);
     return () => { clearTimeout(t); clearTimeout(done); clearTimeout(auto); };
   }, []);
   const name = kind === 'patch' ? PATCHES[id].name : ITEMS[id].name;
   const desc = kind === 'patch' ? PATCHES[id].desc : ITEMS[id].desc;
   return (
-    <Modal onClose={landed ? onClose : undefined} class="spin-modal">
+    <div class="spin-pop panel pop" onClick={() => { if (landed) onClose(); }}>
       <div class="spin-title">{landed ? 'YOU GOT' : 'SPINNING…'}</div>
       <div class="reel-window" ref={win}>
         <div class="reel-marker" />
@@ -171,10 +171,10 @@ export function SpinReel({ id, kind, rarity, converted, onClose }: { id: string;
           <div class="kind-tag">{itemKindLabel(id, kind)}</div>
           <p>{desc}</p>
           {converted && <p class="note">Your slots were full, so it turned into Gains.</p>}
-          <Btn color="gold" onClick={onClose}>NICE</Btn>
+          <div class="muted small">tap to close</div>
         </div>
       )}
-    </Modal>
+    </div>
   );
 }
 

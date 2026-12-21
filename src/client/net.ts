@@ -9,6 +9,9 @@ export class RoomConn {
   bestRtt = Infinity;
   closed = false;
   retry = 0;
+  outbox: { m: ClientMsg; at: number }[] = [];
+  needFlush = false;
+  timer: ReturnType<typeof setTimeout> | null = null;
   pingTimer: ReturnType<typeof setInterval> | null = null;
   onState: (s: StateMsg) => void = () => {};
   onEvent: (e: GameEvent) => void = () => {};
@@ -19,6 +22,8 @@ export class RoomConn {
 
   connect() {
     if (this.closed) return;
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    if (this.ws && this.ws.readyState <= 1) return;
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = new WebSocket(`${proto}://${location.host}/ws/room/${this.code}`);
     this.ws = ws;
@@ -26,6 +31,7 @@ export class RoomConn {
       this.retry = 0;
       this.onStatus(true);
       this.send({ t: 'hello', clientId: store.clientId, name: displayName(), char: displayChar(), token: store.token ?? undefined });
+      this.needFlush = true;
       for (let i = 0; i < 5; i++) setTimeout(() => this.ping(), i * 200);
       if (this.pingTimer) clearInterval(this.pingTimer);
       this.pingTimer = setInterval(() => this.ping(), 10_000);
@@ -36,6 +42,13 @@ export class RoomConn {
       if (m.t === 'state') {
         if (this.bestRtt === Infinity) this.offset = m.now - Date.now();
         this.onState(m);
+        if (this.needFlush && m.you) {
+          // Only after the server knows who we are, or a queued DONE would be ignored.
+          this.needFlush = false;
+          const fresh = this.outbox.filter(o => Date.now() - o.at < 8000);
+          this.outbox = [];
+          for (const o of fresh) this.send(o.m);
+        }
       } else if (m.t === 'pong') {
         const now = Date.now();
         const rtt = now - m.c;
@@ -54,13 +67,18 @@ export class RoomConn {
       this.onStatus(false);
       if (this.pingTimer) { clearInterval(this.pingTimer); this.pingTimer = null; }
       if (this.closed) return;
-      const wait = Math.min(5000, 400 * 2 ** this.retry++);
-      setTimeout(() => this.connect(), wait);
+      const wait = Math.min(3000, 300 * 2 ** this.retry++);
+      this.timer = setTimeout(() => this.connect(), wait);
     };
   }
 
   ping() { this.send({ t: 'ping', c: Date.now() }); }
-  send(m: ClientMsg) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
+  send(m: ClientMsg) {
+    if (this.ws?.readyState === 1) { this.ws.send(JSON.stringify(m)); return; }
+    if (m.t !== 'ping' && m.t !== 'hello') { this.outbox.push({ m, at: Date.now() }); this.outbox = this.outbox.slice(-5); }
+    this.connect();
+  }
+  get online() { return this.ws?.readyState === 1; }
   now() { return Date.now() + this.offset; }
   close() { this.closed = true; if (this.pingTimer) clearInterval(this.pingTimer); try { this.ws?.close(); } catch { /* */ } }
 }
@@ -79,9 +97,11 @@ export function useRoom(code: string, handlers: { onEvent: (e: GameEvent) => voi
     c.onError = (m, f) => h.current.onError(m, f);
     c.onStatus = setOnline;
     c.connect();
-    const vis = () => { if (document.visibilityState === 'visible' && c.ws?.readyState !== 1 && !c.closed) { try { c.ws?.close(); } catch { /* */ } } };
-    document.addEventListener('visibilitychange', vis);
-    return () => { c.close(); document.removeEventListener('visibilitychange', vis); };
+    const wake = () => { if (document.visibilityState === 'visible' && !c.closed) { c.connect(); c.ping(); } };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
+    window.addEventListener('focus', wake);
+    return () => { c.close(); document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', wake); window.removeEventListener('focus', wake); };
   }, [code]);
   return { state, online, conn: conn.current };
 }

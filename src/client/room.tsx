@@ -42,6 +42,7 @@ function RoomInner({ code }: { code: string }) {
   const [zoneBanner, setZoneBanner] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
   const myId = useRef<string | null>(null);
+  const startBest = useRef(0);
 
   const toast = (text: string, kind: string, mine: boolean) => {
     const id = Math.random();
@@ -58,7 +59,7 @@ function RoomInner({ code }: { code: string }) {
       if (e.kind === 'heart' && e.who === me) { sfx.lose(); setShake(x => x + 1); }
       if (e.kind === 'out' && e.who === me) sfx.out();
       if (e.kind === 'overtime') sfx.overtime();
-      if (e.kind === 'break') sfx.water();
+      if (e.kind === 'break') { sfx.water(); return; }
       if (e.kind === 'win') sfx.win();
       if (e.kind === 'item' && e.target === me && e.who !== me) { sfx.pranked(); setShake(x => x + 1); }
       else if (e.kind === 'item' && e.who === me) sfx.item();
@@ -69,13 +70,14 @@ function RoomInner({ code }: { code: string }) {
 
   myId.current = state?.you?.id ?? null;
   const phase = state?.room.phase;
+  if (phase === 'lobby' || !state) startBest.current = store.profile?.totals.bestHeight ?? store.guestBest;
   useWakeLock(phase === 'card' || phase === 'break');
 
   // Deal sound
   const lastN = useRef(0);
   useEffect(() => {
     const n = state?.room.card?.n ?? 0;
-    if (n && n !== lastN.current && phase === 'card') sfx.deal();
+    if (n && n !== lastN.current && phase === 'card') { sfx.deal(); setSpins([]); }
     lastN.current = n;
   }, [state?.room.card?.n]);
 
@@ -109,7 +111,7 @@ function RoomInner({ code }: { code: string }) {
       {zoneBanner && <div class="zone-banner pop">{zoneBanner.toUpperCase()}</div>}
       {phase === 'lobby' && <Lobby st={state} conn={conn} />}
       {(phase === 'card' || phase === 'break') && <Game st={state} conn={conn} />}
-      {phase === 'over' && <Over st={state} conn={conn} />}
+      {phase === 'over' && <Over st={state} conn={conn} prevBest={startBest.current} />}
       {spins[0] && (
         <SpinReel
           key={spins[0].id}
@@ -220,7 +222,7 @@ function Game({ st, conn }: { st: StateMsg; conn: RoomConn }) {
   const climb = room.mode === 'climb';
   const scale = room.card ? (room.card.nextAt - room.card.start) / CARD_MS : 1;
   const q = you?.queue[0] && you.queue[0].availableAt > 0 ? you.queue[0] : null;
-  const [sent, setSent] = useState<number | null>(null);
+  const [sent, setSent] = useState<{ n: number; at: number } | null>(null);
   const [sheet, setSheet] = useState<{ slot: number } | null>(null);
 
   const lockMs = q ? q.reps * REP_FLOOR_MS[room.settings.exercise] * scale : 0;
@@ -228,12 +230,13 @@ function Game({ st, conn }: { st: StateMsg; conn: RoomConn }) {
   const locked = !!q && now < unlockAt;
   const left = q ? q.deadline - now : 0;
 
+  const sending = !!q && sent?.n === q.n && Date.now() - sent.at < 1200;
   const tap = () => {
-    if (!q || sent === q.n) return;
+    if (!q || sending) return;
     if (locked) { sfx.locked(); return; }
-    sfx.done();
-    setSent(q.n);
-    conn.send({ t: 'done' });
+    if (sent?.n !== q.n) sfx.done();
+    setSent({ n: q.n, at: Date.now() });
+    conn.send({ t: 'done', n: q.n });
   };
 
   // spacebar = DONE
@@ -253,7 +256,7 @@ function Game({ st, conn }: { st: StateMsg; conn: RoomConn }) {
     if (left > 0 && sec <= 5 && sec !== lastTick.current) { lastTick.current = sec; sec <= 3 ? sfx.urgent() : sfx.tick(); }
   });
 
-  const working = !!q && sent !== q.n;
+  const working = !!q;
   const ordered = [...players].sort((a, b) =>
     (a.status === 'alive' ? 0 : 1) - (b.status === 'alive' ? 0 : 1)
     || (a.result?.ms ?? 9e9) - (b.result?.ms ?? 9e9) || a.name.localeCompare(b.name));
@@ -277,7 +280,7 @@ function Game({ st, conn }: { st: StateMsg; conn: RoomConn }) {
         )}
 
         <main class="center-col">
-          {room.phase === 'break' ? <Break st={st} conn={conn} now={now} /> : (
+          {room.phase === 'break' && !q ? <Break st={st} conn={conn} now={now} /> : (
             <>
               <div class={`card-stage ${working ? '' : 'resting'}`}>
                 {q ? <CardFan cards={q.cards} w={cardWidth(climb)} dealKey={q.n} /> : room.card && <CardFan cards={room.card.cards} w={cardWidth(climb)} dealKey={room.card.n} />}
@@ -303,13 +306,13 @@ function Game({ st, conn }: { st: StateMsg; conn: RoomConn }) {
         </aside>
       </div>
 
-      {room.phase === 'card' && (
+      {(room.phase === 'card' || q) && (
         <div class="done-wrap">
           {working ? (
-            <button class={`done-btn ${locked ? 'locked' : 'ready'}`} onPointerDown={tap}>
+            <button class={`done-btn ${locked ? 'locked' : sending ? 'sending' : 'ready'}`} onPointerDown={tap}>
               {locked && <span class="lock-fill" style={{ width: `${Math.min(100, ((now - q!.availableAt) / lockMs) * 100)}%` }} />}
-              <span class="done-label">{locked ? 'REPPING…' : 'DONE!'}</span>
-              <span class="done-sub">{locked ? `unlocks in ${((unlockAt - now) / 1000).toFixed(1)}s` : 'tap or press space'}</span>
+              <span class="done-label">{locked ? 'REPPING…' : sending ? 'SENDING…' : 'DONE!'}</span>
+              <span class="done-sub">{locked ? `unlocks in ${((unlockAt - now) / 1000).toFixed(1)}s` : !conn.online ? 'reconnecting — tap still counts' : sent?.n === q!.n && !sending ? 'didn’t go through — tap again' : 'tap or press space'}</span>
             </button>
           ) : (
             <div class="done-btn resting">
@@ -474,14 +477,13 @@ function Break({ st, conn, now }: { st: StateMsg; conn: RoomConn; now: number })
 
 // ---------------- Results ----------------
 
-function Over({ st, conn }: { st: StateMsg; conn: RoomConn }) {
+function Over({ st, conn, prevBest }: { st: StateMsg; conn: RoomConn; prevBest: number }) {
   const { room, players, you } = st;
   const host = you?.id === room.hostId;
   const ranked = (room.ranking ?? []).map(id => players.find(p => p.id === id)!).filter(Boolean);
   const [busy, setBusy] = useState(false);
   if (room.mode === 'climb') {
     const p = players[0];
-    const prevBest = store.profile ? store.profile.totals.bestHeight : store.guestBest;
     const alt = p?.altitude ?? 0;
     const again = async () => {
       setBusy(true);
@@ -495,7 +497,7 @@ function Over({ st, conn }: { st: StateMsg; conn: RoomConn }) {
           <div class="eyebrow">RUN OVER</div>
           <h1 class="big-title">{alt}</h1>
           <div class="zone-reached">{zoneAt(alt).name}</div>
-          {alt >= prevBest && alt > 0 && <div class="new-best">NEW BEST!</div>}
+          {alt > prevBest && <div class="new-best">NEW BEST!</div>}
           <p class="muted">{p?.reps ?? 0} {EXERCISE_LABEL[room.settings.exercise].toLowerCase()} this run</p>
           <div class="row">
             <Btn color="purple" size="lg" disabled={busy} onClick={again}>CLIMB AGAIN</Btn>

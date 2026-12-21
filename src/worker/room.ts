@@ -197,7 +197,7 @@ export class Room extends DurableObject<Env> {
     const now = Date.now();
     switch (m.t) {
       case 'start': this.start(p); break;
-      case 'done': this.done(p, now); break;
+      case 'done': this.done(p, now, m.n); break;
       case 'use': this.use(p, m.slot, m.target); break;
       case 'buy': this.buy(p, m.index); break;
       case 'reroll': this.reroll(p); break;
@@ -393,13 +393,14 @@ export class Room extends DurableObject<Env> {
     else if (this.mode === 'climb' && stillAlive.length === 0) this.gameOver(null);
   }
 
-  done(p: P, now: number) {
+  done(p: P, now: number, n?: number) {
     if (this.phase !== 'card' && this.phase !== 'break') return;
     const q = p.queue.find(x => !x.resolved);
     if (!q || q.availableAt === 0) return;
+    if (n !== undefined && q.n !== n) return; // a repeat tap for a card that's already done
     if (now > q.deadline + DONE_GRACE_MS) return;
     const floor = this.ms(q.reps * REP_FLOOR_MS[this.ex]);
-    if (now < q.availableAt + floor - 200) { this.sendTo(p.id, { t: 'error', msg: 'Too fast! Finish your reps.' }); return; }
+    if (now < q.availableAt + floor - 600) { this.sendTo(p.id, { t: 'error', msg: 'Too fast! Finish your reps.' }); return; }
     q.resolved = true;
     const ms = now - q.availableAt;
     p.results.set(q.n, { ms, reps: q.reps });
