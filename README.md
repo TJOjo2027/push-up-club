@@ -27,7 +27,7 @@ It runs on Cloudflare's free plan. Each room is a Durable Object, and accounts a
    npx wrangler login        # opens a browser to authorize
    npm run deploy            # builds the site and deploys it
    ```
-   The first time, Wrangler asks you to choose a `workers.dev` subdomain. Your site will be at `https://push-up-club.<your-subdomain>.workers.dev`.
+   The first time, Wrangler asks you to choose a `workers.dev` subdomain. Your site will be at `https://supa-husser.<your-subdomain>.workers.dev` (the first part comes from `"name"` in `wrangler.jsonc`).
 3. (Optional) Set an admin key so you can reset friends' passwords:
    ```bash
    npx wrangler secret put ADMIN_KEY

@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "push-up-club",
+  "name": "supa-husser",
   "main": "src/worker/index.ts",
   "compatibility_date": "2025-12-01",
   "assets": {
