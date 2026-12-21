@@ -243,8 +243,8 @@ button { font: inherit; }
 .card-stage.resting { opacity: .55; filter: saturate(.6); }
 .reps { text-align: center; }
 .reps-n { font-family: var(--label); font-size: clamp(54px, 15vw, 96px); line-height: .95; text-shadow: 4px 4px 0 var(--red), 7px 8px 0 rgba(0,0,0,.4); }
-.reps-ex { font-family: var(--label); font-size: 15px; letter-spacing: 3px; color: var(--gold); margin-top: 6px; }
-.card-name { font-size: 13px; color: var(--muted); }
+.reps-ex { font-family: var(--label); font-size: 15px; letter-spacing: 3px; color: var(--gold); margin-top: 6px; text-shadow: 2px 2px 0 #10131c, -1px -1px 0 #10131c, 1px -1px 0 #10131c, -1px 1px 0 #10131c; }
+.card-name { display: inline-block; margin-top: 8px; font-family: var(--label); font-size: 12px; letter-spacing: 1px; color: var(--cream); background: rgba(8,12,18,.82); padding: 4px 10px; border-radius: 6px; box-shadow: inset 0 0 0 2px var(--edge); }
 .mods { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 0 12px; }
 .mod { font-family: var(--label); font-size: 10px; background: #2c1f45; color: #e2d2ff; padding: 3px 8px; border-radius: 6px; box-shadow: inset 0 0 0 2px #6b4bb8; }
 .mod.danger { background: #45201f; color: #ffc4bd; box-shadow: inset 0 0 0 2px var(--red); }
